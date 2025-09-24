@@ -1,0 +1,71 @@
+import { useContext } from "react";
+import TodoList from "./components/TodoList";
+import { TodoProvider } from "./context/TodoProvider";
+import { AuthProvider, AuthContext } from "./context/AuthProvider";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import { LogOut } from "lucide-react";
+
+function MainApp() {
+  const { user, logout } = useContext(AuthContext);
+
+  // Fonction pour générer l'initiale
+  const getInitial = (name) => (name ? name.charAt(0).toUpperCase() : "?");
+
+  return (
+    <div className="min-h-screen bg-gray-900 p-6">
+      {/* Header */}
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-3xl text-white font-bold">
+          📝 My Modern ToDo List
+        </h1>
+
+        {user && (
+          <div className="flex items-center gap-4">
+            {/* Avatar avec initiale */}
+            <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold shadow-md">
+              {getInitial(user.username || user.email)}
+            </div>
+
+            {/* Nom ou email */}
+            <span className="bg-gray-800 px-3 py-1 rounded-lg text-gray-200 font-medium shadow">
+              👋 Bonjour,{" "}
+              <span className="text-white font-semibold">
+                {user.username || user.email}
+              </span>
+            </span>
+
+            {/* Bouton Déconnexion */}
+            <button
+              onClick={logout}
+              className="flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-lg shadow-md transition"
+            >
+              <LogOut size={18} />
+              Déconnexion
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Affichage en fonction de l'état d'authentification */}
+      {!user ? (
+        <div className="grid md:grid-cols-2 gap-6">
+          <Login />
+          <Register />
+        </div>
+      ) : (
+        <TodoList />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <TodoProvider>
+        <MainApp />
+      </TodoProvider>
+    </AuthProvider>
+  );
+}
