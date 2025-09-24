@@ -6,7 +6,6 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import { LogOut, ClipboardList, Hand, Key, UserPlus } from "lucide-react";
 
-
 function AuthenticatedApp() {
   const { user, logout } = useContext(AuthContext);
   const [authMode, setAuthMode] = useState("login"); // "login" ou "register"
@@ -28,14 +27,14 @@ function AuthenticatedApp() {
             <div className="flex items-center gap-4">
               {/* Avatar avec initiale */}
               <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold shadow-md">
-                {getInitial(user.username || user.email)}
+                {getInitial(user.name || user.email)}
               </div>
 
               {/* Nom ou email */}
               <span className="bg-gray-800 px-3 py-1 rounded-lg text-gray-200 font-medium shadow">
                  User:{" "}
                 <span className="text-white font-semibold">
-                  {user.username || user.email}
+                  {user.name || user.email}
                 </span>
               </span>
 

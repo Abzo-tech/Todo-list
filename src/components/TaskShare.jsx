@@ -193,7 +193,7 @@ export default function TaskShare({ taskId, taskTitle, onClose }) {
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-medium text-gray-900 truncate">
-                              {share.sharedWith?.username || share.sharedWith?.email || 'Utilisateur inconnu'}
+                              {share.sharedWith?.name || share.sharedWith?.email || 'Utilisateur inconnu'}
                             </div>
                             <div className="text-xs text-gray-500 truncate">
                               {share.sharedWith?.email}
