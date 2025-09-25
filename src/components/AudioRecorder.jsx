@@ -70,7 +70,10 @@ export default function AudioRecorder({ onAudioRecorded, taskId, className = "" 
 
     } catch (error) {
       console.error('Erreur lors de l\'accès au microphone:', error);
-      alert('Erreur d\'accès au microphone. Veuillez vérifier les permissions.');
+      // Afficher une notification d'erreur
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification('Erreur d\'accès au microphone. Veuillez vérifier les permissions.', 'error');
+      }
     }
   };
 
@@ -126,13 +129,15 @@ export default function AudioRecorder({ onAudioRecorded, taskId, className = "" 
         if (response.ok) {
           const result = await response.json();
           onAudioRecorded(result.audioUrl);
-          alert('Audio enregistré avec succès!');
+          // Notification de succès sera gérée par le parent
         } else {
           throw new Error('Erreur lors de l\'upload');
         }
       } catch (error) {
         console.error('Erreur lors de l\'upload:', error);
-        alert('Erreur lors de l\'enregistrement de l\'audio');
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification('Erreur lors de l\'enregistrement de l\'audio', 'error');
+        }
       } finally {
         setIsUploading(false);
       }

@@ -184,7 +184,11 @@ function AuthContainer() {
           </div>
         ) : (
           <TodoProvider>
-            <TodoList />
+            <Routes>
+              <Route path="/" element={<TodoList />} />
+              <Route path="/todos" element={<TodoList />} />
+              <Route path="/todos/:page" element={<TodoList />} />
+            </Routes>
           </TodoProvider>
         )}
       </div>

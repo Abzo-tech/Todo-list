@@ -108,6 +108,25 @@ export default function TodoItem({ todo, onToggle }) {
             {todo.description && (
               <p className="text-sm text-slate-300 mb-3">{todo.description}</p>
             )}
+
+            {/* Date Information */}
+            <div className="flex flex-col gap-1 mb-3 text-xs text-slate-400">
+              <div className="flex items-center gap-2">
+                <span className="font-medium">Début:</span>
+                <span>{new Date(todo.startDate).toLocaleString('fr-FR')}</span>
+              </div>
+              {todo.endDate && (
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">Fin:</span>
+                  <span>{new Date(todo.endDate).toLocaleString('fr-FR')}</span>
+                </div>
+              )}
+              {todo.reminderEnabled && (
+                <div className="flex items-center gap-2 text-blue-400">
+                  <span>🔔 Rappel activé</span>
+                </div>
+              )}
+            </div>
             {todo.imageUrl && (
               <div className="mb-3">
                 <img

@@ -14,13 +14,17 @@ export default function ImageUpload({ taskId, currentImageUrl, onClose }) {
     if (file) {
       // Validate file type
       if (!file.type.startsWith('image/')) {
-        alert('Veuillez sélectionner un fichier image valide');
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification('Veuillez sélectionner un fichier image valide', 'error');
+        }
         return;
       }
 
       // Validate file size (5MB max)
       if (file.size > 5 * 1024 * 1024) {
-        alert('La taille du fichier ne doit pas dépasser 5MB');
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification('La taille du fichier ne doit pas dépasser 5MB', 'error');
+        }
         return;
       }
 
@@ -40,16 +44,22 @@ export default function ImageUpload({ taskId, currentImageUrl, onClose }) {
       const result = await uploadImage(taskId, selectedFile);
 
       if (result.success) {
-        alert("Image uploadée avec succès !");
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification("Image uploadée avec succès !", 'success');
+        }
         onClose();
         setIsExpanded(false);
       } else {
         console.error('Upload error:', result.error);
-        alert(`Erreur : ${result.error || 'Erreur inconnue'}`);
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification(`Erreur : ${result.error || 'Erreur inconnue'}`, 'error');
+        }
       }
     } catch (error) {
       console.error('Upload exception:', error);
-      alert(`Erreur lors de l'upload: ${error.message || 'Erreur de connexion'}`);
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification(`Erreur lors de l'upload: ${error.message || 'Erreur de connexion'}`, 'error');
+      }
     } finally {
       setLoading(false);
     }

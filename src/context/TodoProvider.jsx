@@ -207,8 +207,29 @@ function TodoProvider({ children, onGlobalNotification }) {
     }
   };
 
-  const addTodo = async (title, description) => {
-    if (!title.trim() || !user) return;
+  const addTodo = async (taskData) => {
+    // Support both old format (title, description) and new format (object)
+    let dataToSend;
+    if (typeof taskData === 'string') {
+      // Old format: addTodo(title, description)
+      const title = taskData;
+      const description = arguments[1] || '';
+      if (!title.trim() || !user) return;
+      dataToSend = {
+        title: title.trim(),
+        description: description.trim()
+      };
+    } else {
+      // New format: addTodo({ title, description, startDate, endDate, reminderEnabled })
+      if (!taskData.title || !taskData.title.trim() || !user) return;
+      dataToSend = {
+        title: taskData.title.trim(),
+        description: (taskData.description || '').trim(),
+        startDate: taskData.startDate,
+        endDate: taskData.endDate,
+        reminderEnabled: taskData.reminderEnabled || false
+      };
+    }
 
     const token = localStorage.getItem('token');
     if (!token) return;
@@ -220,10 +241,7 @@ function TodoProvider({ children, onGlobalNotification }) {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim()
-        }),
+        body: JSON.stringify(dataToSend),
       });
 
       if (response.ok) {
@@ -237,11 +255,25 @@ function TodoProvider({ children, onGlobalNotification }) {
       }
     } catch (error) {
       console.error('Erreur lors de l\'ajout du todo:', error);
+      return { success: false, error: 'Erreur de connexion' };
     }
   };
 
-  const updateTodo = async (id, title, description, completed) => {
+  const updateTodo = async (id, data) => {
     if (!user) return;
+
+    // Support both old format (id, title, description, completed) and new format (id, taskData)
+    let dataToSend;
+    if (typeof data === 'string') {
+      // Old format: updateTodo(id, title, description, completed)
+      const title = data;
+      const description = arguments[2] || '';
+      const completed = arguments[3] || false;
+      dataToSend = { title, description, completed };
+    } else {
+      // New format: updateTodo(id, { title, description, startDate, endDate, reminderEnabled, completed })
+      dataToSend = data;
+    }
 
     const token = localStorage.getItem('token');
     if (!token) return;
@@ -253,7 +285,7 @@ function TodoProvider({ children, onGlobalNotification }) {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ title, description, completed }),
+        body: JSON.stringify(dataToSend),
       });
 
       if (response.ok) {
@@ -269,6 +301,7 @@ function TodoProvider({ children, onGlobalNotification }) {
       }
     } catch (error) {
       console.error('Erreur lors de la mise à jour du todo:', error);
+      return { success: false, error: 'Erreur de connexion' };
     }
   };
 

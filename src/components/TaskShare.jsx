@@ -57,15 +57,21 @@ export default function TaskShare({ taskId, taskTitle, onClose }) {
       const result = await shareTask(taskId, foundUser.id, permission);
 
       if (result.success) {
-        alert("Tâche partagée avec succès !");
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification("Tâche partagée avec succès !", 'success');
+        }
         setEmail("");
         setFoundUser(null);
         loadShares();
       } else {
-        alert(`Erreur : ${result.error}`);
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification(`Erreur : ${result.error}`, 'error');
+        }
       }
     } catch {
-      alert("Erreur lors du partage");
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification("Erreur lors du partage", 'error');
+      }
     } finally {
       setLoading(false);
     }

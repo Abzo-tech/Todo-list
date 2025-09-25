@@ -1,16 +1,18 @@
 import { useContext, useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { TodoContext } from "../context/TodoProvider";
 import { AuthContext } from "../context/AuthProvider";
 import TodoItem from "./TodoItem";
 import TodoStats from "./TodoStats";
 import VoiceInput from "./VoiceInput";
 import { Check, Archive, Users, User, Plus, Filter, Calendar, Target, Share2, Mic, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from "lucide-react";
+import reminderService from "../services/ReminderService";
 
 export default function TodoList() {
   const { user } = useContext(AuthContext);
   const { page } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     todos,
     addTodo,
@@ -42,13 +44,19 @@ export default function TodoList() {
 
   const [categorizedTasks, setCategorizedTasks] = useState(null);
   const [loadingCategorized, setLoadingCategorized] = useState(false);
-  const [activeTab, setActiveTab] = useState("all"); // "all", "owned", "shared"
-  const [showArchived, setShowArchived] = useState(false);
   const [archivedTodos, setArchivedTodos] = useState([]);
   const [loadingArchived, setLoadingArchived] = useState(false);
 
+  // Read filters from URL search params
+  const activeTab = searchParams.get('tab') || 'all';
+  const showArchived = searchParams.get('archived') === 'true';
+  const dateFilter = searchParams.get('date') || 'all';
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [reminderEnabled, setReminderEnabled] = useState(false);
   const [showVoiceInput, setShowVoiceInput] = useState(false);
   const [showFiltersDropdown, setShowFiltersDropdown] = useState(false);
   const [pendingAudioBlob, setPendingAudioBlob] = useState(null);
@@ -56,6 +64,19 @@ export default function TodoList() {
   // Get current page from URL params, default to 1
   const currentPage = parseInt(page) || 1;
   const itemsPerPage = 12;
+
+  // Functions to update search params
+  const updateSearchParams = (updates) => {
+    const newParams = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value === null || value === undefined || value === '') {
+        newParams.delete(key);
+      } else {
+        newParams.set(key, value.toString());
+      }
+    });
+    setSearchParams(newParams);
+  };
 
   // Voice input handlers
   const handleVoiceResult = (transcript) => {
@@ -82,11 +103,11 @@ export default function TodoList() {
       // Store the blob temporarily for later upload when task is created
       setPendingAudioBlob(audioData);
       console.log('Audio blob recorded:', audioData);
-      alert('Audio enregistré! Il sera associé à la tâche lors de la création.');
+      // Notification will be shown when task is created
     } else {
       // It's a url from upload
       console.log('Audio uploaded:', audioData);
-      alert('Audio uploadé avec succès!');
+      // Notification will be shown when task is created
     }
   };
 
@@ -119,6 +140,14 @@ export default function TodoList() {
     }
   }, [fetchAllUsersTodos]);
 
+  // Gestionnaire de rappels sonores
+  const handleReminder = (task, timeLeft) => {
+    // Jouer un son et afficher une notification
+    if (window.addGlobalNotification) {
+      window.addGlobalNotification(`🔔 Rappel: "${task.title}" commence dans ${timeLeft} !`, 'info');
+    }
+  };
+
   // Load on component mount
   useEffect(() => {
     if (user) {
@@ -130,6 +159,17 @@ export default function TodoList() {
       }
     }
   }, [loadCategorizedTasks, user, todos.length]);
+
+  // Démarrer le service de rappels quand les tâches sont chargées
+  useEffect(() => {
+    if (todos.length > 0) {
+      reminderService.startChecking(todos, handleReminder);
+    }
+
+    return () => {
+      reminderService.stopChecking();
+    };
+  }, [todos]);
 
   // Reload archived tasks when todos change
   useEffect(() => {
@@ -163,24 +203,140 @@ export default function TodoList() {
     }
   }, [editingTodo, todos]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!title.trim()) return;
+  // Fonction pour convertir une chaîne de date en objet Date
+  const parseDateString = (dateStr) => {
+    if (!dateStr || dateStr.trim() === '') return null;
 
-    if (editingTodo) {
-      await updateTodo(editingTodo, title, description, todos.find(t => t.id === editingTodo)?.completed || false);
-      setEditingTodo(null);
-    } else {
-      const result = await addTodo(title, description);
-      // Si une tâche a été créée et qu'il y a un audio en attente, l'uploader
-      if (result?.success && pendingAudioBlob) {
-        await uploadAudio(result.todo.id, pendingAudioBlob);
-        setPendingAudioBlob(null);
-      }
+    // Si c'est déjà au format ISO, le convertir directement
+    if (dateStr.includes('T')) {
+      return new Date(dateStr);
     }
 
-    setTitle("");
-    setDescription("");
+    // Nettoyer la chaîne : remplacer "h" par ":" pour uniformiser
+    let cleanDateStr = dateStr.trim().replace(/h/g, ':');
+
+    // Format: YYYY-MM-DD HH:MM ou YYYY-MM-DD
+    const dateRegex = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2}))?$/;
+    const match = cleanDateStr.match(dateRegex);
+
+    if (!match) {
+      console.log('Date format not recognized:', cleanDateStr);
+      return null;
+    }
+
+    const [, year, month, day, hour = '00', minute = '00'] = match;
+
+    // Validation des valeurs
+    const numYear = parseInt(year);
+    const numMonth = parseInt(month) - 1; // JavaScript months are 0-based
+    const numDay = parseInt(day);
+    const numHour = parseInt(hour);
+    const numMinute = parseInt(minute);
+
+    if (numYear < 1900 || numYear > 2100 ||
+        numMonth < 0 || numMonth > 11 ||
+        numDay < 1 || numDay > 31 ||
+        numHour < 0 || numHour > 23 ||
+        numMinute < 0 || numMinute > 59) {
+      console.log('Invalid date values:', { numYear, numMonth, numDay, numHour, numMinute });
+      return null;
+    }
+
+    const date = new Date(numYear, numMonth, numDay, numHour, numMinute);
+    console.log('Parsed date:', dateStr, '->', date);
+    return date;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    console.log('Form submitted with:', { title, startDate, endDate, reminderEnabled });
+
+    if (!title.trim()) {
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification('Le titre est obligatoire', 'error');
+      }
+      return;
+    }
+
+    if (!startDate.trim()) {
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification('La date de début est obligatoire', 'error');
+      }
+      return;
+    }
+
+    const startDateObj = parseDateString(startDate);
+    const endDateObj = endDate ? parseDateString(endDate) : null;
+
+    console.log('Parsed dates:', { startDateObj, endDateObj });
+
+    if (!startDateObj) {
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification('Format de date de début invalide. Utilisez: YYYY-MM-DD ou YYYY-MM-DD HH:MM', 'error');
+      }
+      return;
+    }
+
+    if (endDate && endDate.trim() && !endDateObj) {
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification('Format de date de fin invalide. Utilisez: YYYY-MM-DD ou YYYY-MM-DD HH:MM', 'error');
+      }
+      return;
+    }
+
+    const taskData = {
+      title: title.trim(),
+      description: description.trim(),
+      startDate: startDateObj.toISOString(),
+      ...(endDateObj && { endDate: endDateObj.toISOString() }),
+      reminderEnabled,
+    };
+
+    console.log('Submitting task data:', taskData);
+
+    try {
+      if (editingTodo) {
+        const result = await updateTodo(editingTodo, taskData);
+        if (result && result.success) {
+          if (window.addGlobalNotification) {
+            window.addGlobalNotification('Tâche modifiée avec succès !', 'success');
+          }
+          setEditingTodo(null);
+        } else {
+          if (window.addGlobalNotification) {
+            window.addGlobalNotification(result?.error || 'Erreur lors de la modification', 'error');
+          }
+        }
+      } else {
+        const result = await addTodo(taskData);
+        if (result?.success) {
+          if (window.addGlobalNotification) {
+            window.addGlobalNotification('Tâche créée avec succès !', 'success');
+          }
+          // Si une tâche a été créée et qu'il y a un audio en attente, l'uploader
+          if (pendingAudioBlob) {
+            await uploadAudio(result.todo.id, pendingAudioBlob);
+            setPendingAudioBlob(null);
+          }
+        } else {
+          if (window.addGlobalNotification) {
+            window.addGlobalNotification(result?.error || 'Erreur lors de la création de la tâche', 'error');
+          }
+        }
+      }
+
+      // Reset form
+      setTitle("");
+      setDescription("");
+      setStartDate("");
+      setEndDate("");
+      setReminderEnabled(false);
+    } catch (error) {
+      console.error('Submit error:', error);
+      if (window.addGlobalNotification) {
+        window.addGlobalNotification('Erreur lors de la soumission', 'error');
+      }
+    }
   };
 
   const loadArchivedTasks = async () => {
@@ -198,6 +354,38 @@ export default function TodoList() {
   };
 
 
+
+  // Fonction utilitaire pour vérifier si une date est dans une période donnée
+  const isDateInRange = (date, range) => {
+    const taskDate = new Date(date);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    switch (range) {
+      case "today": {
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        return taskDate >= today && taskDate < tomorrow;
+      }
+      case "week": {
+        const weekStart = new Date(today);
+        weekStart.setDate(today.getDate() - today.getDay());
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 7);
+        return taskDate >= weekStart && taskDate < weekEnd;
+      }
+      case "month": {
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+        return taskDate >= monthStart && taskDate < monthEnd;
+      }
+      case "overdue": {
+        return taskDate < now;
+      }
+      default:
+        return true;
+    }
+  };
 
   // Get current tasks based on active tab and filter
   const getCurrentTasks = () => {
@@ -235,15 +423,22 @@ export default function TodoList() {
       }
     }
 
-    // Apply filter
+    // Apply status filter
     switch (filter) {
       case "active":
-        return tasks.filter(task => !task.completed);
+        tasks = tasks.filter(task => !task.completed);
+        break;
       case "completed":
-        return tasks.filter(task => task.completed);
-      default:
-        return tasks;
+        tasks = tasks.filter(task => task.completed);
+        break;
     }
+
+    // Apply date filter
+    if (dateFilter !== "all") {
+      tasks = tasks.filter(task => isDateInRange(task.startDate, dateFilter));
+    }
+
+    return tasks;
   };
 
   const currentTasks = getCurrentTasks();
@@ -257,24 +452,40 @@ export default function TodoList() {
   // Reset to page 1 when filter or tab changes
   const handleFilterChange = (newFilter) => {
     setFilter(newFilter);
+    updateSearchParams({ status: newFilter });
     if (currentPage !== 1) {
       navigate('/todos/1');
     }
   };
 
   const handleTabChange = (newTab) => {
-    setActiveTab(newTab);
+    updateSearchParams({ tab: newTab });
     if (currentPage !== 1) {
       navigate('/todos/1');
     }
   };
 
   const handleArchivedToggle = () => {
-    setShowArchived(!showArchived);
+    const newArchived = !showArchived;
+    updateSearchParams({ archived: newArchived.toString() });
     if (currentPage !== 1) {
       navigate('/todos/1');
     }
   };
+
+  const handleDateFilterChange = (newDateFilter) => {
+    updateSearchParams({ date: newDateFilter });
+    if (currentPage !== 1) {
+      navigate('/todos/1');
+    }
+  };
+
+  // Reset to page 1 when any filter changes
+  useEffect(() => {
+    if (currentPage !== 1) {
+      navigate('/todos/1');
+    }
+  }, [filter, activeTab, showArchived, dateFilter, navigate, currentPage]);
 
   if (loadingCategorized) {
     return (
@@ -325,6 +536,49 @@ export default function TodoList() {
                   className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                 />
               </div>
+            </div>
+
+            {/* Date and Time Fields */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="flex-1 relative">
+                <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 h-5 w-5" />
+                <input
+                  type="text"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  placeholder="Date début (ex: 2025-01-15 14:30)"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                  required
+                />
+              </div>
+              <div className="flex-1 relative">
+                <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 h-5 w-5" />
+                <input
+                  type="text"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  placeholder="Date fin (optionnel, ex: 2025-01-15 16:00)"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                />
+              </div>
+            </div>
+
+            {/* Reminder Settings */}
+            <div className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                id="reminderEnabled"
+                checked={reminderEnabled}
+                onChange={(e) => setReminderEnabled(e.target.checked)}
+                className="w-4 h-4 text-blue-600 bg-slate-700 border-slate-600 rounded focus:ring-blue-500 focus:ring-2"
+              />
+              <label htmlFor="reminderEnabled" className="text-sm text-slate-300">
+                Activer les rappels sonores
+              </label>
+            </div>
+
+            {/* Submit Button */}
+            <div className="flex justify-end">
               <button
                 type="submit"
                 className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl transform hover:scale-105"
@@ -447,6 +701,66 @@ export default function TodoList() {
                     >
                       <Archive size={14} />
                       {showArchived ? "Masquer" : "Archivées"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Date Filters */}
+                <div className="mb-4">
+                  <h4 className="text-white font-medium mb-3 flex items-center gap-2">
+                    <Calendar size={16} />
+                    Période
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                        dateFilter === "all"
+                          ? "bg-blue-600 text-white"
+                          : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
+                      }`}
+                      onClick={() => handleDateFilterChange("all")}
+                    >
+                      Toutes
+                    </button>
+                    <button
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                        dateFilter === "today"
+                          ? "bg-green-600 text-white"
+                          : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
+                      }`}
+                      onClick={() => handleDateFilterChange("today")}
+                    >
+                      Aujourd'hui
+                    </button>
+                    <button
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                        dateFilter === "week"
+                          ? "bg-purple-600 text-white"
+                          : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
+                      }`}
+                      onClick={() => handleDateFilterChange("week")}
+                    >
+                      Cette semaine
+                    </button>
+                    <button
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                        dateFilter === "month"
+                          ? "bg-orange-600 text-white"
+                          : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
+                      }`}
+                      onClick={() => handleDateFilterChange("month")}
+                    >
+                      Ce mois
+                    </button>
+                    <button
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                        dateFilter === "overdue"
+                          ? "bg-red-600 text-white"
+                          : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
+                      }`}
+                      onClick={() => handleDateFilterChange("overdue")}
+                    >
+                      En retard
                     </button>
                   </div>
                 </div>
