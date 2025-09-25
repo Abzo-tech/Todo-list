@@ -136,6 +136,17 @@ export default function TodoItem({ todo, onToggle }) {
                 />
               </div>
             )}
+            {todo.audioUrl && (
+              <div className="mb-3">
+                <audio
+                  controls
+                  src={todo.audioUrl.startsWith('http') ? todo.audioUrl : `http://localhost:3000${todo.audioUrl}`}
+                  className="w-full max-w-xs rounded-lg"
+                >
+                  Votre navigateur ne supporte pas l'élément audio.
+                </audio>
+              </div>
+            )}
 
             {/* Image Upload Component */}
             {showImageUpload && (

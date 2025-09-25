@@ -78,7 +78,7 @@ class ReminderService {
   }
 
   // Jouer un son de rappel
-  async playReminderSound(soundType = 'default') {
+  async playReminderSound() {
     try {
       // Créer le contexte audio si nécessaire
       if (!this.audioContext) {

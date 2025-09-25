@@ -43,7 +43,7 @@ export default function AudioRecorder({ onAudioRecorded, taskId, className = "" 
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const blob = new Blob(chunks, { type: 'audio/wav' });
         setAudioBlob(blob);
         const url = URL.createObjectURL(blob);
         setAudioUrl(url);
@@ -59,10 +59,17 @@ export default function AudioRecorder({ onAudioRecorded, taskId, className = "" 
           const newTime = prev + 1;
           // Auto-stop after 30 seconds
           if (newTime >= 30) {
-            // Use setTimeout to avoid calling stopRecording during state update
-            setTimeout(() => {
-              stopRecording();
-            }, 0);
+            // Stop recording immediately
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+              mediaRecorderRef.current.stop();
+              setIsRecording(false);
+            }
+            // Stop all tracks
+            if (streamRef.current) {
+              streamRef.current.getTracks().forEach(track => track.stop());
+            }
+            clearInterval(timerRef.current);
+            return 30; // Don't go beyond 30
           }
           return newTime;
         });
@@ -116,7 +123,7 @@ export default function AudioRecorder({ onAudioRecorded, taskId, className = "" 
       setIsUploading(true);
       try {
         const formData = new FormData();
-        formData.append('audio', audioBlob, 'recording.webm');
+        formData.append('audio', audioBlob, 'recording.wav');
 
         const response = await fetch(`/api/tasks/${taskId}/upload-audio`, {
           method: 'POST',

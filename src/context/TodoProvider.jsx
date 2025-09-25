@@ -10,6 +10,7 @@ function TodoProvider({ children, onGlobalNotification }) {
   const [editingTodo, setEditingTodo] = useState(null);
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(false);
+  const [pendingAudioBlob, setPendingAudioBlob] = useState(null);
   const { user } = useContext(AuthContext);
 
   // Charger les todos depuis l'API
@@ -246,6 +247,22 @@ function TodoProvider({ children, onGlobalNotification }) {
 
       if (response.ok) {
         const newTodo = await response.json();
+
+        // Si il y a un audio en attente, l'uploader automatiquement
+        if (pendingAudioBlob) {
+          try {
+            const audioResult = await uploadAudio(newTodo.id, pendingAudioBlob);
+            if (audioResult.success) {
+              newTodo.audioUrl = audioResult.audioUrl;
+              // Réinitialiser l'audio en attente
+              setPendingAudioBlob(null);
+            }
+          } catch (audioError) {
+            console.error('Erreur lors de l\'upload automatique de l\'audio:', audioError);
+            // Ne pas échouer la création de tâche pour autant
+          }
+        }
+
         // Ajouter immédiatement la nouvelle tâche à l'état local
         setTodos(prevTodos => [newTodo, ...prevTodos]);
         return { success: true, todo: newTodo };
@@ -483,7 +500,7 @@ function TodoProvider({ children, onGlobalNotification }) {
 
     try {
       const formData = new FormData();
-      formData.append('audio', audioBlob, 'recording.webm');
+      formData.append('audio', audioBlob, 'recording.wav');
 
       const response = await fetch(`${API_BASE_URL}/tasks/${taskId}/upload-audio`, {
         method: 'POST',
@@ -592,6 +609,8 @@ function TodoProvider({ children, onGlobalNotification }) {
         unarchiveTask,
         getArchivedTasks,
         getUserPermissions,
+        pendingAudioBlob,
+        setPendingAudioBlob,
       }}
     >
       {children}

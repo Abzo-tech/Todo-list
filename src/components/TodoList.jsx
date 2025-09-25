@@ -5,6 +5,7 @@ import { AuthContext } from "../context/AuthProvider";
 import TodoItem from "./TodoItem";
 import TodoStats from "./TodoStats";
 import VoiceInput from "./VoiceInput";
+import AudioRecorder from "./AudioRecorder";
 import { Check, Archive, Users, User, Plus, Filter, Calendar, Target, Share2, Mic, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from "lucide-react";
 import reminderService from "../services/ReminderService";
 
@@ -25,6 +26,8 @@ export default function TodoList() {
     getAllTasksCategorized,
     fetchAllUsersTodos,
     uploadAudio,
+    pendingAudioBlob,
+    setPendingAudioBlob,
   } = useContext(TodoContext);
 
   // Wrapper pour toggleTodo avec notifications
@@ -59,7 +62,7 @@ export default function TodoList() {
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [showVoiceInput, setShowVoiceInput] = useState(false);
   const [showFiltersDropdown, setShowFiltersDropdown] = useState(false);
-  const [pendingAudioBlob, setPendingAudioBlob] = useState(null);
+  const [showAudioRecorder, setShowAudioRecorder] = useState(false);
 
   // Get current page from URL params, default to 1
   const currentPage = parseInt(page) || 1;
@@ -517,14 +520,24 @@ export default function TodoList() {
                   className="w-full pl-10 pr-12 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                   required
                 />
-                <button
-                  type="button"
-                  onClick={toggleVoiceInput}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-blue-400 transition-colors duration-200"
-                  title="Utiliser la reconnaissance vocale"
-                >
-                  <Mic size={18} />
-                </button>
+                <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAudioRecorder(!showAudioRecorder)}
+                    className="text-slate-400 hover:text-purple-400 transition-colors duration-200"
+                    title="Enregistrer un audio"
+                  >
+                    🎤
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleVoiceInput}
+                    className="text-slate-400 hover:text-blue-400 transition-colors duration-200"
+                    title="Utiliser la reconnaissance vocale"
+                  >
+                    <Mic size={18} />
+                  </button>
+                </div>
               </div>
               <div className="flex-1 relative">
                 <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 h-5 w-5" />
@@ -595,6 +608,25 @@ export default function TodoList() {
                   onResult={handleVoiceResult}
                   onAudioRecorded={handleAudioRecorded}
                   placeholder="Dites votre tâche à voix haute (ex: 'Acheter du pain. Pour le petit-déjeuner demain matin')"
+                  className="w-full"
+                />
+              </div>
+            )}
+
+            {/* Audio Recorder Section */}
+            {showAudioRecorder && (
+              <div className="mt-4 p-4 bg-slate-700/30 rounded-xl border border-slate-600/50">
+                <div className="mb-2 text-sm text-slate-300">
+                  Enregistrez un audio pour votre tâche (max 30 secondes)
+                </div>
+                <AudioRecorder
+                  onAudioRecorded={(audioData) => {
+                    if (audioData instanceof Blob) {
+                      setPendingAudioBlob(audioData);
+                      setShowAudioRecorder(false);
+                      alert('Audio enregistré ! Il sera attaché à la tâche lors de la création.');
+                    }
+                  }}
                   className="w-full"
                 />
               </div>
