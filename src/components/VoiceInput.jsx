@@ -2,13 +2,14 @@ import { useState, useEffect, useRef } from "react";
 import { Mic, MicOff, Loader2, Volume2 } from "lucide-react";
 import AudioRecorder from "./AudioRecorder";
 
-export default function VoiceInput({ onResult, onAudioRecorded, placeholder = "Parlez ici...", className = "" }) {
+export default function VoiceInput({ onResult, onAudioRecorded, onTitleResult, onDescriptionResult, placeholder = "Parlez ici...", className = "" }) {
   const [isListening, setIsListening] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
   const [showAudioRecorder, setShowAudioRecorder] = useState(false);
   const [mode, setMode] = useState("speech"); // "speech" or "audio"
+  const [isInitializing, setIsInitializing] = useState(false);
   const recognitionRef = useRef(null);
 
   useEffect(() => {
@@ -19,9 +20,28 @@ export default function VoiceInput({ onResult, onAudioRecorded, placeholder = "P
       return;
     }
 
+    // Vérifier les permissions microphone
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'microphone' }).then((result) => {
+        if (result.state === 'denied') {
+          setError("Permission microphone refusée. Veuillez autoriser l'accès au microphone.");
+          setIsSupported(false);
+        }
+      }).catch(() => {
+        // Permission API non supportée, continuer
+      });
+    }
+
     // Initialiser la reconnaissance vocale
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    recognitionRef.current = new SpeechRecognition();
+
+    try {
+      recognitionRef.current = new SpeechRecognition();
+    } catch {
+      setIsSupported(false);
+      setError("Impossible d'initialiser la reconnaissance vocale");
+      return;
+    }
 
     const recognition = recognitionRef.current;
 
@@ -32,11 +52,13 @@ export default function VoiceInput({ onResult, onAudioRecorded, placeholder = "P
 
     // Gestionnaires d'événements
     recognition.onstart = () => {
+      console.log('Reconnaissance vocale démarrée');
       setIsListening(true);
       setError("");
     };
 
     recognition.onresult = (event) => {
+      console.log('Résultat de reconnaissance:', event);
       let finalTranscript = '';
       let interimTranscript = '';
 
@@ -49,21 +71,81 @@ export default function VoiceInput({ onResult, onAudioRecorded, placeholder = "P
         }
       }
 
-      setTranscript(finalTranscript || interimTranscript);
+      const currentTranscript = finalTranscript || interimTranscript;
+      console.log('Transcript:', currentTranscript);
+      setTranscript(currentTranscript);
 
       if (finalTranscript) {
-        onResult(finalTranscript);
+        console.log('Résultat final:', finalTranscript);
+        const processedText = finalTranscript.trim().toLowerCase();
+
+        // Analyser le texte pour détecter les mots-clés
+        if (processedText.includes('titre') || processedText.includes('title')) {
+          // Extraire le contenu après "titre"
+          const titleMatch = processedText.match(/(?:titre|title)\s+(.+)/);
+          if (titleMatch && titleMatch[1]) {
+            const titleContent = titleMatch[1].trim();
+            console.log('Titre détecté:', titleContent);
+            if (onTitleResult) {
+              onTitleResult(titleContent);
+            } else if (onResult) {
+              onResult(titleContent);
+            }
+          }
+        } else if (processedText.includes('description') || processedText.includes('desc')) {
+          // Extraire le contenu après "description"
+          const descMatch = processedText.match(/(?:description|desc|descriptif)\s+(.+)/);
+          if (descMatch && descMatch[1]) {
+            const descContent = descMatch[1].trim();
+            console.log('Description détectée:', descContent);
+            if (onDescriptionResult) {
+              onDescriptionResult(descContent);
+            } else if (onResult) {
+              onResult(descContent);
+            }
+          }
+        } else {
+          // Texte normal, utiliser le callback par défaut
+          if (onResult) {
+            onResult(finalTranscript.trim());
+          }
+        }
+
         setIsListening(false);
         recognition.stop();
       }
     };
 
     recognition.onerror = (event) => {
-      setError(`Erreur de reconnaissance: ${event.error}`);
+      console.error('Erreur de reconnaissance:', event.error, event);
+      let errorMessage = "Erreur de reconnaissance vocale";
+
+      switch (event.error) {
+        case 'no-speech':
+          errorMessage = "Aucune parole détectée. Essayez de parler plus fort.";
+          break;
+        case 'audio-capture':
+          errorMessage = "Problème d'accès au microphone.";
+          break;
+        case 'not-allowed':
+          errorMessage = "Permission microphone refusée.";
+          break;
+        case 'network':
+          errorMessage = "Erreur réseau lors de la reconnaissance.";
+          break;
+        case 'service-not-allowed':
+          errorMessage = "Service de reconnaissance non autorisé.";
+          break;
+        default:
+          errorMessage = `Erreur: ${event.error}`;
+      }
+
+      setError(errorMessage);
       setIsListening(false);
     };
 
     recognition.onend = () => {
+      console.log('Reconnaissance vocale terminée');
       setIsListening(false);
     };
 
@@ -72,17 +154,35 @@ export default function VoiceInput({ onResult, onAudioRecorded, placeholder = "P
         recognition.stop();
       }
     };
-  }, [onResult]);
+  }, [onResult, onTitleResult, onDescriptionResult]);
 
-  const startListening = () => {
+  const startListening = async () => {
     if (!recognitionRef.current || isListening) return;
 
     setError("");
     setTranscript("");
+    setIsInitializing(true);
+
     try {
+      // Demander l'accès au microphone d'abord
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Arrêter immédiatement le stream, on n'en a pas besoin pour la reconnaissance
+      stream.getTracks().forEach(track => track.stop());
+
+      // Démarrer la reconnaissance vocale
       recognitionRef.current.start();
-    } catch {
-      setError("Erreur lors du démarrage de la reconnaissance");
+    } catch (err) {
+      console.error('Erreur accès microphone:', err);
+      setIsInitializing(false);
+      if (err.name === 'NotAllowedError') {
+        setError("Permission microphone refusée. Cliquez sur l'icône du microphone dans la barre d'adresse pour autoriser.");
+      } else if (err.name === 'NotFoundError') {
+        setError("Aucun microphone détecté sur cet appareil.");
+      } else {
+        setError("Erreur d'accès au microphone. Vérifiez vos permissions.");
+      }
+    } finally {
+      setIsInitializing(false);
     }
   };
 
@@ -163,9 +263,11 @@ export default function VoiceInput({ onResult, onAudioRecorded, placeholder = "P
                 ? "bg-red-500 hover:bg-red-600 text-white animate-pulse"
                 : "bg-blue-500 hover:bg-blue-600 text-white"
             } disabled:opacity-50 disabled:cursor-not-allowed`}
-            title={isListening ? "Arrêter l'écoute" : "Commencer à parler"}
+            title={isInitializing ? "Initialisation..." : isListening ? "Arrêter l'écoute" : "Commencer à parler"}
           >
-            {isListening ? (
+            {isInitializing ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : isListening ? (
               <Loader2 size={18} className="animate-spin" />
             ) : (
               <Mic size={18} />

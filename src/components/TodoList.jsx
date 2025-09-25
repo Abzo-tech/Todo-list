@@ -83,21 +83,18 @@ export default function TodoList() {
 
   // Voice input handlers
   const handleVoiceResult = (transcript) => {
-    // Try to parse the voice input to separate title and description
-    const sentences = transcript.split(/[.!?]+/).filter(s => s.trim().length > 0);
+    // Fallback pour le texte normal
+    setTitle(transcript);
+  };
 
-    if (sentences.length > 0) {
-      // First sentence as title, rest as description
-      const titleText = sentences[0].trim();
-      const descriptionText = sentences.slice(1).join('. ').trim();
+  const handleTitleResult = (titleText) => {
+    console.log('Titre défini par voix:', titleText);
+    setTitle(titleText);
+  };
 
-      setTitle(titleText);
-      if (descriptionText) {
-        setDescription(descriptionText);
-      }
-    } else {
-      setTitle(transcript);
-    }
+  const handleDescriptionResult = (descriptionText) => {
+    console.log('Description définie par voix:', descriptionText);
+    setDescription(descriptionText);
   };
 
   const handleAudioRecorded = (audioData) => {
@@ -144,12 +141,26 @@ export default function TodoList() {
   }, [fetchAllUsersTodos]);
 
   // Gestionnaire de rappels sonores
-  const handleReminder = (task, timeLeft) => {
+  const handleReminder = useCallback((task, timeLeft) => {
     // Jouer un son et afficher une notification
     if (window.addGlobalNotification) {
       window.addGlobalNotification(`🔔 Rappel: "${task.title}" commence dans ${timeLeft} !`, 'info');
     }
-  };
+  }, []);
+
+  const loadArchivedTasks = useCallback(async () => {
+    setLoadingArchived(true);
+    try {
+      // Filter archived tasks from the current todos
+      const archived = todos.filter(task => task.archived === true);
+      setArchivedTodos(archived);
+    } catch (error) {
+      console.error('Erreur lors du chargement des tâches archivées:', error);
+      setArchivedTodos([]);
+    } finally {
+      setLoadingArchived(false);
+    }
+  }, [todos]);
 
   // Load on component mount
   useEffect(() => {
@@ -161,7 +172,7 @@ export default function TodoList() {
         window.addGlobalNotification(`🤝 ${sharedTasks.length} tâche(s) partagée(s) avec vous !`, 'info');
       }
     }
-  }, [loadCategorizedTasks, user, todos.length]);
+  }, [loadCategorizedTasks, user, todos.length, todos]);
 
   // Démarrer le service de rappels quand les tâches sont chargées
   useEffect(() => {
@@ -172,14 +183,14 @@ export default function TodoList() {
     return () => {
       reminderService.stopChecking();
     };
-  }, [todos]);
+  }, [todos, handleReminder]);
 
   // Reload archived tasks when todos change
   useEffect(() => {
     if (showArchived) {
       loadArchivedTasks();
     }
-  }, [todos, showArchived]);
+  }, [todos, showArchived, loadArchivedTasks]);
 
   // Handle tab changes separately to avoid infinite loops
   useEffect(() => {
@@ -342,19 +353,6 @@ export default function TodoList() {
     }
   };
 
-  const loadArchivedTasks = async () => {
-    setLoadingArchived(true);
-    try {
-      // Filter archived tasks from the current todos
-      const archived = todos.filter(task => task.archived === true);
-      setArchivedTodos(archived);
-    } catch (error) {
-      console.error('Erreur lors du chargement des tâches archivées:', error);
-      setArchivedTodos([]);
-    } finally {
-      setLoadingArchived(false);
-    }
-  };
 
 
 
@@ -516,7 +514,7 @@ export default function TodoList() {
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Nouvelle tâche..."
+                  placeholder="Nouvelle tâche... (dites 'titre [votre titre]')"
                   className="w-full pl-10 pr-12 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                   required
                 />
@@ -545,7 +543,7 @@ export default function TodoList() {
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Description (optionnel)"
+                  placeholder="Description (optionnel) - dites 'description [votre description]'"
                   className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                 />
               </div>
@@ -606,8 +604,10 @@ export default function TodoList() {
               <div className="mt-4 p-4 bg-slate-700/30 rounded-xl border border-slate-600/50">
                 <VoiceInput
                   onResult={handleVoiceResult}
+                  onTitleResult={handleTitleResult}
+                  onDescriptionResult={handleDescriptionResult}
                   onAudioRecorded={handleAudioRecorded}
-                  placeholder="Dites votre tâche à voix haute (ex: 'Acheter du pain. Pour le petit-déjeuner demain matin')"
+                  placeholder="Dites 'titre [votre titre]' ou 'description [votre description]'"
                   className="w-full"
                 />
               </div>
@@ -624,7 +624,9 @@ export default function TodoList() {
                     if (audioData instanceof Blob) {
                       setPendingAudioBlob(audioData);
                       setShowAudioRecorder(false);
-                      alert('Audio enregistré ! Il sera attaché à la tâche lors de la création.');
+                      if (window.addGlobalNotification) {
+                        window.addGlobalNotification('Audio enregistré ! Il sera attaché à la tâche lors de la création.', 'success');
+                      }
                     }
                   }}
                   className="w-full"

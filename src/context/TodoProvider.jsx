@@ -5,7 +5,7 @@ const TodoContext = createContext();
 
 const API_BASE_URL = 'http://localhost:3000';
 
-function TodoProvider({ children, onGlobalNotification }) {
+function TodoProvider({ children }) {
   const [todos, setTodos] = useState([]);
   const [editingTodo, setEditingTodo] = useState(null);
   const [filter, setFilter] = useState("all");

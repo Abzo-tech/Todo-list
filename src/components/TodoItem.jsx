@@ -44,7 +44,8 @@ export default function TodoItem({ todo, onToggle }) {
     setShowShareModal(true);
   };
 
-  const handleImageUpload = () => {
+  const handleImageUpload = (e) => {
+    if (e) e.stopPropagation();
     setShowImageUpload(!showImageUpload);
   };
 
@@ -148,15 +149,16 @@ export default function TodoItem({ todo, onToggle }) {
               </div>
             )}
 
-            {/* Image Upload Component */}
-            {showImageUpload && (
-              <ImageUpload
-                taskId={todo.id}
-                currentImageUrl={todo.imageUrl}
-                onClose={() => setShowImageUpload(false)}
-              />
-            )}
           </div>
+
+          {/* Image Upload Component - Moved outside the clickable area */}
+          {showImageUpload && (
+            <ImageUpload
+              taskId={todo.id}
+              currentImageUrl={todo.imageUrl}
+              onClose={() => setShowImageUpload(false)}
+            />
+          )}
 
           <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 relative z-20">
             {permissions.canShare && (
