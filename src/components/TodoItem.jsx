@@ -4,8 +4,9 @@ import { Edit, Trash2, Share2, Image as ImageIcon, Archive, ArchiveRestore } fro
 import TaskShare from "./TaskShare";
 import ImageUpload from "./ImageUpload";
 
-export default function TodoItem({ todo }) {
-  const { toggleTodo, deleteTodo, setEditingTodo, archiveTask, unarchiveTask, getUserPermissions } = useContext(TodoContext);
+export default function TodoItem({ todo, onToggle }) {
+  const { deleteTodo, setEditingTodo, archiveTask, unarchiveTask, getUserPermissions } = useContext(TodoContext);
+  const toggleTodo = onToggle;
   const [showShareModal, setShowShareModal] = useState(false);
   const [showImageUpload, setShowImageUpload] = useState(false);
   const [archiving, setArchiving] = useState(false);

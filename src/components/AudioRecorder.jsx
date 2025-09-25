@@ -59,7 +59,10 @@ export default function AudioRecorder({ onAudioRecorded, taskId, className = "" 
           const newTime = prev + 1;
           // Auto-stop after 30 seconds
           if (newTime >= 30) {
-            stopRecording();
+            // Use setTimeout to avoid calling stopRecording during state update
+            setTimeout(() => {
+              stopRecording();
+            }, 0);
           }
           return newTime;
         });

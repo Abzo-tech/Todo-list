@@ -1,9 +1,11 @@
 import { useState, useContext } from "react";
+import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthProvider";
 import { Mail, Lock, Key, ArrowRight, Sparkles } from "lucide-react";
 
 export default function Login() {
   const { login } = useContext(AuthContext);
+  const navigate = useNavigate();
   const [form, setForm] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
@@ -21,8 +23,10 @@ export default function Login() {
 
     if (result.success) {
       setMessage("✅ Connexion réussie !");
-      // L'AuthProvider va automatiquement mettre à jour l'état user
-      // et l'App.jsx va afficher la TodoList
+      // Rediriger vers la page des todos après connexion
+      setTimeout(() => {
+        navigate('/todos');
+      }, 1000);
     } else {
       setErrors(result.errors);
     }
@@ -130,7 +134,10 @@ export default function Login() {
         <div className="mt-6 text-center">
           <p className="text-gray-400 text-sm">
             Pas encore de compte ?{" "}
-            <span className="text-indigo-400 hover:text-indigo-300 cursor-pointer font-medium">
+            <span
+              onClick={() => navigate('/register')}
+              className="text-indigo-400 hover:text-indigo-300 cursor-pointer font-medium"
+            >
               Créez-en un maintenant
             </span>
           </p>

@@ -5,7 +5,7 @@ const TodoContext = createContext();
 
 const API_BASE_URL = 'http://localhost:3000';
 
-function TodoProvider({ children }) {
+function TodoProvider({ children, onGlobalNotification }) {
   const [todos, setTodos] = useState([]);
   const [editingTodo, setEditingTodo] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -442,6 +442,41 @@ function TodoProvider({ children }) {
     }
   };
 
+  const uploadAudio = async (taskId, audioBlob) => {
+    if (!user) return { success: false, error: 'Utilisateur non connecté' };
+
+    const token = localStorage.getItem('token');
+    if (!token) return { success: false, error: 'Token manquant' };
+
+    try {
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'recording.webm');
+
+      const response = await fetch(`${API_BASE_URL}/tasks/${taskId}/upload-audio`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        // Mettre à jour immédiatement la tâche avec la nouvelle URL audio
+        setTodos(prevTodos => prevTodos.map(t =>
+          t.id === taskId ? { ...t, audioUrl: result.audioUrl } : t
+        ));
+        return { success: true, audioUrl: result.audioUrl };
+      } else {
+        const error = await response.json();
+        return { success: false, error: error.error };
+      }
+    } catch (error) {
+      console.error('Erreur lors de l\'upload de l\'audio:', error);
+      return { success: false, error: 'Erreur de connexion' };
+    }
+  };
+
   // Fonction pour chercher un utilisateur par email
   const findUserByEmail = async (email) => {
     if (!user) return null;
@@ -518,6 +553,7 @@ function TodoProvider({ children }) {
         getSharedTasks,
         getAllTasksCategorized,
         uploadImage,
+        uploadAudio,
         findUserByEmail,
         archiveTask,
         unarchiveTask,

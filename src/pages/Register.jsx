@@ -1,9 +1,11 @@
 import { useState, useContext } from "react";
+import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthProvider";
 import { User, Mail, Lock, UserPlus, ArrowRight, Sparkles } from "lucide-react";
 
 export default function Register() {
   const { register } = useContext(AuthContext);
+  const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
@@ -21,8 +23,10 @@ export default function Register() {
 
     if (result.success) {
       setMessage("✅ Inscription réussie !");
-      // L'AuthProvider va automatiquement mettre à jour l'état user
-      // et l'App.jsx va afficher la TodoList
+      // Rediriger vers la page des todos après inscription
+      setTimeout(() => {
+        navigate('/todos');
+      }, 1000);
     } else {
       setErrors(result.errors);
     }
@@ -153,7 +157,10 @@ export default function Register() {
         <div className="mt-6 text-center">
           <p className="text-gray-400 text-sm">
             Déjà un compte ?{" "}
-            <span className="text-emerald-400 hover:text-emerald-300 cursor-pointer font-medium">
+            <span
+              onClick={() => navigate('/')}
+              className="text-emerald-400 hover:text-emerald-300 cursor-pointer font-medium"
+            >
               Connectez-vous
             </span>
           </p>

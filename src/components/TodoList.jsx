@@ -1,4 +1,5 @@
 import { useContext, useState, useEffect, useCallback } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { TodoContext } from "../context/TodoProvider";
 import { AuthContext } from "../context/AuthProvider";
 import TodoItem from "./TodoItem";
@@ -8,17 +9,36 @@ import { Check, Archive, Users, User, Plus, Filter, Calendar, Target, Share2, Mi
 
 export default function TodoList() {
   const { user } = useContext(AuthContext);
+  const { page } = useParams();
+  const navigate = useNavigate();
   const {
     todos,
     addTodo,
     updateTodo,
+    toggleTodo: originalToggleTodo,
     editingTodo,
     setEditingTodo,
     filter,
     setFilter,
     getAllTasksCategorized,
     fetchAllUsersTodos,
+    uploadAudio,
   } = useContext(TodoContext);
+
+  // Wrapper pour toggleTodo avec notifications
+  const toggleTodo = async (id) => {
+    const result = await originalToggleTodo(id);
+    if (result?.success) {
+      const task = todos.find(t => t.id === id);
+      if (task && result.task.completed) {
+        // Utiliser les notifications globales au lieu des toasts locaux
+        if (window.addGlobalNotification) {
+          window.addGlobalNotification(`✅ Tâche "${task.title}" terminée !`, 'success');
+        }
+      }
+    }
+    return result;
+  };
 
   const [categorizedTasks, setCategorizedTasks] = useState(null);
   const [loadingCategorized, setLoadingCategorized] = useState(false);
@@ -31,7 +51,10 @@ export default function TodoList() {
   const [description, setDescription] = useState("");
   const [showVoiceInput, setShowVoiceInput] = useState(false);
   const [showFiltersDropdown, setShowFiltersDropdown] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [pendingAudioBlob, setPendingAudioBlob] = useState(null);
+
+  // Get current page from URL params, default to 1
+  const currentPage = parseInt(page) || 1;
   const itemsPerPage = 12;
 
   // Voice input handlers
@@ -57,8 +80,9 @@ export default function TodoList() {
     // audioData can be a blob (from AudioRecorder) or url (from upload)
     if (audioData instanceof Blob) {
       // Store the blob temporarily for later upload when task is created
+      setPendingAudioBlob(audioData);
       console.log('Audio blob recorded:', audioData);
-      alert('Audio enregistré! Il sera uploadé lors de la création de la tâche.');
+      alert('Audio enregistré! Il sera associé à la tâche lors de la création.');
     } else {
       // It's a url from upload
       console.log('Audio uploaded:', audioData);
@@ -99,8 +123,13 @@ export default function TodoList() {
   useEffect(() => {
     if (user) {
       loadCategorizedTasks();
+      // Notification pour les nouvelles tâches partagées
+      const sharedTasks = todos.filter(task => task.userId !== user.id);
+      if (sharedTasks.length > 0 && window.addGlobalNotification) {
+        window.addGlobalNotification(`🤝 ${sharedTasks.length} tâche(s) partagée(s) avec vous !`, 'info');
+      }
     }
-  }, [loadCategorizedTasks, user]);
+  }, [loadCategorizedTasks, user, todos.length]);
 
   // Reload archived tasks when todos change
   useEffect(() => {
@@ -142,7 +171,12 @@ export default function TodoList() {
       await updateTodo(editingTodo, title, description, todos.find(t => t.id === editingTodo)?.completed || false);
       setEditingTodo(null);
     } else {
-      await addTodo(title, description);
+      const result = await addTodo(title, description);
+      // Si une tâche a été créée et qu'il y a un audio en attente, l'uploader
+      if (result?.success && pendingAudioBlob) {
+        await uploadAudio(result.todo.id, pendingAudioBlob);
+        setPendingAudioBlob(null);
+      }
     }
 
     setTitle("");
@@ -163,12 +197,7 @@ export default function TodoList() {
     }
   };
 
-  const toggleArchivedView = () => {
-    setShowArchived(!showArchived);
-    if (!showArchived) {
-      loadArchivedTasks();
-    }
-  };
+
 
   // Get current tasks based on active tab and filter
   const getCurrentTasks = () => {
@@ -226,9 +255,26 @@ export default function TodoList() {
   const paginatedTasks = currentTasks.slice(startIndex, endIndex);
 
   // Reset to page 1 when filter or tab changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filter, activeTab, showArchived]);
+  const handleFilterChange = (newFilter) => {
+    setFilter(newFilter);
+    if (currentPage !== 1) {
+      navigate('/todos/1');
+    }
+  };
+
+  const handleTabChange = (newTab) => {
+    setActiveTab(newTab);
+    if (currentPage !== 1) {
+      navigate('/todos/1');
+    }
+  };
+
+  const handleArchivedToggle = () => {
+    setShowArchived(!showArchived);
+    if (currentPage !== 1) {
+      navigate('/todos/1');
+    }
+  };
 
   if (loadingCategorized) {
     return (
@@ -307,7 +353,7 @@ export default function TodoList() {
           {/* Main Category Tabs */}
           <div className="flex flex-wrap gap-3 mb-6">
             <button
-              onClick={() => setActiveTab("all")}
+              onClick={() => handleTabChange("all")}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all duration-200 ${
                 activeTab === "all"
                   ? "bg-blue-600 text-white shadow-lg transform scale-105"
@@ -318,7 +364,7 @@ export default function TodoList() {
               Toutes les tâches
             </button>
             <button
-              onClick={() => setActiveTab("owned")}
+              onClick={() => handleTabChange("owned")}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all duration-200 ${
                 activeTab === "owned"
                   ? "bg-green-600 text-white shadow-lg transform scale-105"
@@ -329,7 +375,7 @@ export default function TodoList() {
               Mes tâches
             </button>
             <button
-              onClick={() => setActiveTab("shared")}
+              onClick={() => handleTabChange("shared")}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all duration-200 ${
                 activeTab === "shared"
                   ? "bg-orange-600 text-white shadow-lg transform scale-105"
@@ -367,7 +413,7 @@ export default function TodoList() {
                           ? "bg-blue-600 text-white"
                           : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
                       }`}
-                      onClick={() => setFilter("all")}
+                      onClick={() => handleFilterChange("all")}
                     >
                       Toutes
                     </button>
@@ -377,7 +423,7 @@ export default function TodoList() {
                           ? "bg-green-600 text-white"
                           : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
                       }`}
-                      onClick={() => setFilter("active")}
+                      onClick={() => handleFilterChange("active")}
                     >
                       Actives
                     </button>
@@ -387,12 +433,12 @@ export default function TodoList() {
                           ? "bg-purple-600 text-white"
                           : "bg-slate-700/50 text-slate-300 hover:bg-slate-600/50"
                       }`}
-                      onClick={() => setFilter("completed")}
+                      onClick={() => handleFilterChange("completed")}
                     >
                       Terminées
                     </button>
                     <button
-                      onClick={toggleArchivedView}
+                      onClick={handleArchivedToggle}
                       className={`px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all duration-200 ${
                         showArchived
                           ? "bg-yellow-600 text-white"
@@ -424,7 +470,7 @@ export default function TodoList() {
               {paginatedTasks.map((todo) => (
                 <div key={todo.id} className="relative group">
                   <div className="transform transition-all duration-200 hover:scale-[1.02] hover:shadow-lg">
-                    <TodoItem todo={todo} />
+                    <TodoItem todo={todo} onToggle={toggleTodo} />
                   </div>
                 </div>
               ))}
@@ -460,10 +506,10 @@ export default function TodoList() {
         </div>
 
         {/* Pagination Controls */}
-        {currentTasks.length > itemsPerPage && (
+        {totalPages > 1 && (
           <div className="flex justify-center items-center gap-2 mt-8 mb-6">
             <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+              onClick={() => navigate(`/todos/${Math.max(currentPage - 1, 1)}`)}
               disabled={currentPage === 1}
               className="flex items-center gap-1 px-3 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-slate-300 hover:text-white rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -487,7 +533,7 @@ export default function TodoList() {
                 return (
                   <button
                     key={pageNum}
-                    onClick={() => setCurrentPage(pageNum)}
+                    onClick={() => navigate(`/todos/${pageNum}`)}
                     className={`px-3 py-2 rounded-lg font-medium transition-all duration-200 ${
                       currentPage === pageNum
                         ? "bg-blue-600 text-white"
@@ -501,7 +547,7 @@ export default function TodoList() {
             </div>
 
             <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+              onClick={() => navigate(`/todos/${Math.min(currentPage + 1, totalPages)}`)}
               disabled={currentPage === totalPages}
               className="flex items-center gap-1 px-3 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-slate-300 hover:text-white rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
